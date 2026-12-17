@@ -23,8 +23,8 @@
   },
   "license": "ISC",
   "devDependencies": {
-    "electron": "github:castlabs/electron-releases#v44.5.1+wvcus",
-    "electron-builder": "^26.5.0",
+    "electron": "github:castlabs/electron-releases#v45.5.0+wvcus",
+    "electron-builder": "^26.18.0",
     "eslint": "^10.6.0"
   },
   "dependencies": {
