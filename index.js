@@ -377,18 +377,61 @@ async function createWindow() {
         }
         session.defaultSession.cookies.flushStore()
     })
-    ElectronBlocker.fromLists(net.fetch, [
-        'https://easylist.to/easylist/easylist.txt',
-        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
-        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
-        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
-        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
-        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
-        "https://easylist.to/easylist/easyprivacy.txt",
-    ]).then(blocker => {
-        blocker.enableBlockingInSession(modifySession);
-        blocker.enableBlockingInSession(session.defaultSession);
-    });
+    const onHeadersReceivedListener = (details, callback) => {
+        const CSP_HEADER_NAME = 'content-security-policy';
+        const policies = [];
+        const responseHeaders = details.responseHeaders || {};
+        if (!responseHeaders["Access-Control-Allow-Credentials".toLowerCase()]) {
+            for (let i in responseHeaders) {
+                if (i.toLowerCase() == "access-control-allow-origin") delete responseHeaders[i]
+            }
+            responseHeaders["access-control-allow-origin"] = "*"
+        }
+        delete responseHeaders['x-frame-options']
+        delete responseHeaders['content-security-policy-report-only']
+        delete responseHeaders['content-security-policy']
+        if (details.resourceType === 'mainFrame' || details.resourceType === 'subFrame' || (details.url.includes("deezer.com") && details.resourceType === 'xhr')) {
+            const rawCSP = this.getCSPDirectives(fromElectronDetails(details));
+            if (details.url.includes("spotify.com") || details.url.includes("google.com") || details.url.includes("youtube.com") || details.url.includes("deezer.com") || details.url.includes("soundcloud.com") || details.url.includes("sndcdn.com") || details.url.includes("bandcamp.com") || details.url.includes("geo.captcha-delivery.com")) {
+                for (let i in responseHeaders["set-cookie"]) {
+                    if (responseHeaders["set-cookie"][i].includes("SameSite=Lax")) {
+                        responseHeaders["set-cookie"][i] = responseHeaders["set-cookie"][i].split("SameSite=Lax").join("SameSite=None; Secure; Partitioned")
+                    }
+                    else {
+                        responseHeaders["set-cookie"][i] += "; SameSite=None; Partitioned"
+                    }
+                }
+            }
+            if (details.url.includes("youtube.com")) {
+                const frame = details.frame
+                if (frame) {
+                    for (let i in codeInjecter) {
+                        if (encodeURI(decodeURI(frame.url)).includes(codeInjecter[i]["url"])) {
+                            const code = "if(typeof intytb == 'undefined') { let intytb = setInterval(() => { if(typeof scriptLoad == 'undefined') { try { document.getElementsByTagName('video')[0].pause(); } catch(e) {  } } else { clearInterval(intytb); } }, 1) }"
+                            frame.executeJavaScript(code)
+                        }
+                    }
+                }
+            }
+            //
+            if (rawCSP !== undefined) {
+                policies.push(...rawCSP.split(';').map((csp) => csp.trim()));
+                // Collect existing CSP headers from response
+                for (const [name, values] of Object.entries(responseHeaders)) {
+                    if (name.toLowerCase() === CSP_HEADER_NAME) {
+                        policies.push(...values);
+                        delete responseHeaders[name];
+                    }
+                }
+                responseHeaders[CSP_HEADER_NAME] = [policies.join(';')];
+                callback({ responseHeaders });
+                return;
+            }
+        }
+        callback({ responseHeaders });
+    }
+    session.defaultSession.webRequest.onHeadersReceived(filter, onHeadersReceivedListener);
+    modifySession.webRequest.onHeadersReceived(filter, onHeadersReceivedListener);
     protocol.handle('https', async (req) => {
         return new Promise(async (callback, reject) => {
             if (isBadUrl(req.url)) {
@@ -425,7 +468,8 @@ async function createWindow() {
                     clientToken["Soundcloud"] = uri.searchParams.get("client_id")
                 }
                 if (key.toLowerCase() == "User-Agent".toLowerCase()) {
-                    if (!req.url.includes("accounts.google.com") || req.referrer == "https://account.deezer.com/")
+                    // 20/12/2026: youtube.com requires attestion according to UA. Default Chromium UA (currentUA) is rejected with ump.spsrejectfailure. Using another UA like "Chrome" or "bleh" works
+                    if ((!req.url.includes("accounts.google.com") && !req.url.includes("youtube.com")) || req.referrer == "https://account.deezer.com/")
                         value = currentUA
                     else {
                         value = "Chrome"

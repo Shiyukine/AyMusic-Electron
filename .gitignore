@@ -1,14 +1,5 @@
 /dist
-node_modules/*
-!node_modules/@cliqz
-node_modules/@cliqz/*
-!node_modules/@cliqz/adblocker-electron/
-node_modules/@cliqz/adblocker-electron/*
-!node_modules/@cliqz/adblocker-electron/dist
-node_modules/@cliqz/adblocker-electron/dist/*
-!node_modules/@cliqz/adblocker-electron/dist/commonjs
-node_modules/@cliqz/adblocker-electron/dist/commonjs/*
-!node_modules/@cliqz/adblocker-electron/dist/commonjs/index.js
+node_modules/
 .webpack/
 .env
 **/.DS_Store
