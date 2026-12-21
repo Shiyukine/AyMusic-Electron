@@ -4,9 +4,7 @@ const url = require('url');
 var fs = require('fs');
 var { callBoundObject, codeInjecter, clientToken, overrideResponses, iframeStatus } = require("./boundobject.js")
 var { initLogs, addLogs } = require("./logger.js")
-var { ElectronBlocker } = require("@cliqz/adblocker-electron");
 const { shell } = require('electron/common')
-//import { ElectronBlocker } from '@cliqz/adblocker-electron';
 var { configUpdate } = require("./update.js");
 const isPackaged = app.isPackaged;
 var { adblockList, isBadUrl } = require("./adblock.js")
