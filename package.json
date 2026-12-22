@@ -92,20 +92,16 @@
         {
           "x": 0,
           "y": 500,
-          "type": "dir",
-          "name": ".background"
+          "type": "file",
+          "path": "build/background.tiff",
+          "name": ".background.tiff"
         },
         {
           "x": 120,
           "y": 500,
           "type": "file",
+          "path": "build/driveicon.icns",
           "name": ".VolumeIcon.icns"
-        },
-        {
-          "x": 240,
-          "y": 500,
-          "type": "dir",
-          "name": ".fseventsd"
         }
       ]
     },
