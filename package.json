@@ -41,7 +41,7 @@
     ],
     "copyright": "Aketsuky™",
     "electronDownload": {
-      "mirror": "https://github.com/castlabs/electron-releases/releases/download/v"
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
     },
     "afterPack": "./build/afterPack.js",
     "afterSign": "./build/afterSign.js",
@@ -123,10 +123,11 @@
         "pacman"
       ],
       "desktop": {
-        "Keywords": "Audio;Player;Music;Spotify;Youtube;Deezer;Soundcloud;Bandcamp;",
-        "Name": "AyMusic",
-        "Generic Name": "Media Player",
-        "Comment": "Your music in a one platform."
+        "entry": {
+          "Keywords": "Audio;Player;Music;Spotify;Youtube;Deezer;Soundcloud;Bandcamp;",
+          "Name": "AyMusic",
+          "Comment": "Your music in a one platform."
+        }
       },
       "artifactName": "AyMusic-${version}.${ext}",
       "synopsis": "Your music in a one platform.",
