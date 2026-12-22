@@ -199,6 +199,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: { pattern: release-*, merge-multiple: true, path: out }
+        # The update manifests are for the update server: they stay in the run's artifacts only
+      - run: rm -f out/*.json
       - run: gh release create "$GITHUB_REF_NAME" out/* --draft --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
