@@ -1,0 +1,204 @@
+# Builds Linux, macOS and Windows packages.
+# Pushing a "v1.2.3" tag also creates a draft GitHub release.
+# Running it by hand (Actions tab > build > Run workflow) builds without releasing.
+#
+# Repository secrets:
+#   EVS_ACCOUNT_NAME, EVS_PASSWD  castLabs account, for VMP signing (required)
+#   DISCORD_CLIENT_ID             written to the packaged .env
+#   SIGNPATH_API_TOKEN            optional: without it the Windows files are not Authenticode signed
+# Repository variables, only used with SignPath:
+#   SIGNPATH_ORGANIZATION_ID
+#   SIGNPATH_PROJECT_SLUG         default: AyMusic-Electron
+#   SIGNPATH_POLICY_SLUG          default: test-signing
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - name: Set version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(node -p "require('./package.json').version"); fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Install bsdtar (needed for Arch packages)
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: npm ci
+      - run: echo "DISCORD_CLIENT_ID=${{ secrets.DISCORD_CLIENT_ID }}" > .env
+      - run: npx electron-builder -l --publish never -c.extraMetadata.version="$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          if-no-files-found: error
+          path: |
+            dist/*.deb
+            dist/*.pacman
+            dist/update_linux.json
+
+  mac:
+    runs-on: macos-latest
+    env:
+      EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+      EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+      EVS_NO_ASK: 1
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - name: Set version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(node -p "require('./package.json').version"); fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Log in to castLabs EVS
+        run: |
+          pip install castlabs-evs
+          python3 -m castlabs_evs.account reauth -A "$EVS_ACCOUNT_NAME" -P "$EVS_PASSWD"
+      - run: npm ci
+      - run: echo "DISCORD_CLIENT_ID=${{ secrets.DISCORD_CLIENT_ID }}" > .env
+      - run: npx electron-builder -m --publish never -c.extraMetadata.version="$VERSION"
+        # With an Apple Developer certificate, add to this step:
+        # env:
+        #   CSC_LINK: ${{ secrets.CSC_LINK }}
+        #   CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        #   APPLEID: ${{ secrets.APPLEID }}
+        #   APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
+        #   APPLETEAMID: ${{ secrets.APPLETEAMID }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-mac
+          if-no-files-found: error
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/update_*.json
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
+    env:
+      EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+      EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+      EVS_NO_ASK: 1
+      SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+      ISCC: C:\Program Files (x86)\Inno Setup 6\ISCC.exe
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - name: Set version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(node -p "require('./package.json').version"); fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Log in to castLabs EVS
+        run: |
+          pip install castlabs-evs
+          python -m castlabs_evs.account reauth -A "$EVS_ACCOUNT_NAME" -P "$EVS_PASSWD"
+      - run: npm ci
+      - run: echo "DISCORD_CLIENT_ID=${{ secrets.DISCORD_CLIENT_ID }}" > .env
+      - name: Build unpacked apps
+        run: npx electron-builder -w dir --x64 --arm64 --publish never -c.extraMetadata.version="$VERSION"
+
+      # --- Authenticode signature of the app and uninstallers (SignPath) ---
+      - name: Collect files to sign
+        if: env.SIGN == 'true'
+        run: |
+          for arch in x64 arm64; do
+            dir=dist/win-unpacked; [ $arch = arm64 ] && dir=dist/win-arm64-unpacked
+            mkdir -p to-sign/$arch dist/uninst-$arch
+            # This first compile fails on purpose: Inno writes the unsigned uninstaller and stops
+            MSYS_NO_PATHCONV=1 "$ISCC" /DSigned /DArch=$arch /DMyAppVersion="$VERSION" build/installer.iss || true
+            cp $dir/aymusic.exe to-sign/$arch/aymusic.exe
+            cp dist/uninst-$arch/*.e32 to-sign/$arch/uninstall.exe
+          done
+      - id: apps
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with: { name: unsigned-apps, path: to-sign }
+      - if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'AyMusic-Electron' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'test-signing' }}
+          artifact-configuration-slug: apps
+          github-artifact-id: ${{ steps.apps.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      # --- VMP signature (must come after Authenticode on Windows), zip and installer ---
+      - name: VMP sign, zip and build installers
+        run: |
+          flags=(); [ "$SIGN" = true ] && flags=(/DSigned)
+          for arch in x64 arm64; do
+            dir=dist/win-unpacked; plat=win
+            [ $arch = arm64 ] && dir=dist/win-arm64-unpacked && plat=win-arm64
+            if [ "$SIGN" = true ]; then
+              cp signed/$arch/aymusic.exe $dir/aymusic.exe
+              cp signed/$arch/uninstall.exe dist/uninst-$arch/*.e32
+            fi
+            python -m castlabs_evs.vmp sign-pkg $dir
+            cp build/updaters/win/* $dir/
+            python build/md5output.py $plat -B
+            (cd $dir && 7z a ../AyMusic-$VERSION-win-$arch.zip .)
+            MSYS_NO_PATHCONV=1 "$ISCC" "${flags[@]}" /DArch=$arch /DMyAppVersion="$VERSION" build/installer.iss
+          done
+
+      # --- Authenticode signature of the installers (SignPath) ---
+      - id: installers
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with: { name: unsigned-installers, path: dist/AyMusicInstall-*.exe }
+      - if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'AyMusic-Electron' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'test-signing' }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.installers.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installers
+      - if: env.SIGN == 'true'
+        run: cp signed-installers/*.exe dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          if-no-files-found: error
+          path: |
+            dist/AyMusicInstall-*.exe
+            dist/*.zip
+            dist/update_*.json
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux, mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: release-*, merge-multiple: true, path: out }
+      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

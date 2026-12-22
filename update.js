@@ -18,7 +18,7 @@ async function getFiles(dir) {
 
 var configUpdate = {
     servUrl: "",
-    versionName: "0.3.8",
+    versionName: require("./package.json").version,
     versionCode: 15,
     isRelease: false,
     closing: false
@@ -107,19 +107,21 @@ const searchUpdates = async (event) => {
     if (platform == "darwin") platform = "macos"
     if (platform == "win32") platform = "windows"
     if (platform == "linux") platform = "linux"
+    // Folder and manifest name on the update server: Windows ARM64 has its own build
+    const channel = platform == "windows" && process.arch == "arm64" ? "windows-arm64" : platform
     let win = BrowserWindow.fromWebContents(event.sender)
     let appPath = ""
     try {
         win.webContents.send('update-state-change', {
             step: 0,
-            file: configUpdate.servUrl + "/dl/AyMusic/update_" + platform + ".json",
+            file: configUpdate.servUrl + "/dl/AyMusic/update_" + channel + ".json",
             cur: 0,
             max: 100
         })
-        let out = await (await net.fetch(configUpdate.servUrl + "/dl/AyMusic/update_" + platform + ".json?date=" + Date.now())).text()
+        let out = await (await net.fetch(configUpdate.servUrl + "/dl/AyMusic/update_" + channel + ".json?date=" + Date.now())).text()
         win.webContents.send('update-state-change', {
             step: 0,
-            file: configUpdate.servUrl + "/dl/AyMusic/update_" + platform + ".json",
+            file: configUpdate.servUrl + "/dl/AyMusic/update_" + channel + ".json",
             cur: 50,
             max: 100
         })
@@ -131,7 +133,7 @@ const searchUpdates = async (event) => {
         }
         win.webContents.send('update-state-change', {
             step: 0,
-            file: configUpdate.servUrl + "/dl/AyMusic/update_" + platform + ".json",
+            file: configUpdate.servUrl + "/dl/AyMusic/update_" + channel + ".json",
             cur: 100,
             max: 100
         })
@@ -139,7 +141,7 @@ const searchUpdates = async (event) => {
             appPath = path.dirname(app.getPath("exe"))
             if (fs.existsSync(appPath + "/AketsukyUpdaterTEMP.exe")) fs.rmSync(appPath + "/AketsukyUpdaterTEMP.exe")
             if (!fs.existsSync(appPath + "/AketsukyUpdater.exe") && configUpdate.isRelease) {
-                await dlFileNotTemp(win, appPath, dlPathServ, platform, "AketsukyUpdater.exe")
+                await dlFileNotTemp(win, appPath, dlPathServ, channel, "AketsukyUpdater.exe")
                 win.webContents.send('update-state-change', {
                     step: -2,
                     error: "Some required files are not available to update the app. Try to deactivate your antivirus and retry.",
@@ -154,7 +156,7 @@ const searchUpdates = async (event) => {
             appPath = path.dirname(app.getPath("exe"))
             if (!fs.existsSync(appPath + "/AketsukyUpdater.sh") && configUpdate.isRelease) {
                 //require('child_process').execSync("pkexec setfacl -Rm g:aymusic:rwX /opt/aymusic/");
-                await dlFileNotTemp(win, appPath, dlPathServ, platform, "AketsukyUpdater.sh")
+                await dlFileNotTemp(win, appPath, dlPathServ, channel, "AketsukyUpdater.sh")
                 /*win.webContents.send('update-state-change', {
                     step: -2,
                     error: "Some required files are not available to update the app. Please resintall this app.",
@@ -173,7 +175,7 @@ const searchUpdates = async (event) => {
             appPath = path.dirname(path.join(app.getPath("exe"), "../"))
             if (!fs.existsSync(appPath + "/Resources/updater/updater.command") && configUpdate.isRelease) {
                 //require('child_process').execSync("pkexec setfacl -Rm g:aymusic:rwX /opt/aymusic/");
-                await dlFileNotTemp(win, appPath + "/Resources/updater/", dlPathServ, platform, "updater.command")
+                await dlFileNotTemp(win, appPath + "/Resources/updater/", dlPathServ, channel, "updater.command")
                 /*win.webContents.send('update-state-change', {
                     step: -2,
                     error: "Some required files are not available to update the app. Please resintall this app.",
@@ -249,7 +251,7 @@ const searchUpdates = async (event) => {
                     cur: parseInt(i) + 1,
                     max: filesToUpdate.length
                 })
-                await dlFile(win, appPath, dlPathServ, platform, file)
+                await dlFile(win, appPath, dlPathServ, channel, file)
             }
             win.webContents.send('update-state-change', {
                 step: 5,

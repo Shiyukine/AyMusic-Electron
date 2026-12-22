@@ -12,6 +12,9 @@ platform = ""
 if plat == "win":
     platform = "windows"
     mainPath = "./dist/" + plat + "-unpacked/"
+elif plat == "win-arm64":
+    platform = "windows-arm64"
+    mainPath = "./dist/" + plat + "-unpacked/"
 elif plat == "linux":
     platform = "linux"
     mainPath = "./dist/" + plat + "-unpacked/"

@@ -27,6 +27,8 @@ exports.default = function (context) {
       console.log('Skipping notarization, APPLETEAMID, APPLEID and APPLEIDPASS are not set')
     }
   } else if (process.platform === 'win32') {
+    // In CI the workflow does this itself: VMP signing must come after the Authenticode signature
+    if (process.env.CI) return
     // VMP sign via EVS
     const { execSync } = require('child_process')
     console.log('VMP signing start')
