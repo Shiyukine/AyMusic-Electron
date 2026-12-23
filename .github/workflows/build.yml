@@ -73,8 +73,11 @@ jobs:
       # The certificate is only given to this step, so npm install scripts never see it
       - name: Build and sign
         run: |
+          set -o pipefail
           [ -n "$CSC_LINK" ] || { echo "::error::Add the CSC_LINK and CSC_KEY_PASSWORD repository secrets"; exit 1; }
-          npx electron-builder -m --publish never -c.extraMetadata.version="$VERSION"
+          # The certificate's name holds an email address, and the logs of a public repository are public
+          npx electron-builder -m --publish never -c.extraMetadata.version="$VERSION" 2>&1 |
+            LC_ALL=C sed -l -E 's/(Apple Development: )[^(]*\(/\1*** (/g'
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
