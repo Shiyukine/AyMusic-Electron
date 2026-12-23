@@ -20,7 +20,8 @@ import tempfile
 CHANNELS = [
     ("update_windows.json", "windows", "*-win-x64.zip", "."),
     ("update_windows-arm64.json", "windows-arm64", "*-win-arm64.zip", "."),
-    ("update_linux.json", "linux", "*.deb", "opt/*"),
+    ("update_linux.json", "linux", "*-amd64.deb", "opt/*"),
+    ("update_linux-arm64.json", "linux-arm64", "*-arm64.deb", "opt/*"),
     ("update_mac-universal.json", "macos", "*-universal-mac.zip", "*.app/Contents"),
 ]
 

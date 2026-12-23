@@ -3,13 +3,14 @@
 # The files come from the build run of the same tag (GitHub keeps them 90 days).
 #
 # Secrets of the "production" environment:
-#   DEPLOY_SSH_KEY      private key of the "deploy" user
-#   DEPLOY_HOST         server address
-#   DEPLOY_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <host>
+#   DEPLOY_SSH_KEY        key of the "deploy" user for aketsuky.com (update_*.json)
+#   DEPLOY_SSH_KEY_FILES  key of the "deploy" user for files.aketsuky.net (app files)
+#   DEPLOY_HOST           server address
+#   DEPLOY_KNOWN_HOSTS    output of: ssh-keyscan -t ed25519 <host>
 # Repository variable, only if SSH is not on port 22:
 #   DEPLOY_PORT
 #
-# The server limits the key to the dl/ folder, so REMOTE_DIR is relative to it.
+# The server limits each key to one site's dl/ folder, so REMOTE_DIR is relative to it.
 name: deploy
 
 on:
@@ -55,16 +56,20 @@ jobs:
       - name: Upload
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KEY_FILES: ${{ secrets.DEPLOY_SSH_KEY_FILES }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
         run: |
           install -m 700 -d ~/.ssh
-          install -m 600 /dev/null ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          install -m 600 /dev/null ~/.ssh/json_key
+          install -m 600 /dev/null ~/.ssh/files_key
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/json_key
+          printf '%s\n' "$DEPLOY_SSH_KEY_FILES" > ~/.ssh/files_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          export RSYNC_RSH="ssh -p $DEPLOY_PORT -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes"
+          ssh="ssh -p $DEPLOY_PORT -o IdentitiesOnly=yes -o BatchMode=yes"
           dest="deploy@$DEPLOY_HOST:$REMOTE_DIR/"
-          # Files first, manifests last: the app never sees a manifest before its files are there
-          rsync -rtpcz --delay-updates --exclude='/*.json' site/ "$dest"
-          rsync -rtpcz --delay-updates site/*.json "$dest"
+          # Files first, manifests last: the app never sees a manifest before its files are there.
+          # The key used decides the site: the server ties each key to one folder.
+          rsync -rtpcz --delay-updates -e "$ssh -i $HOME/.ssh/files_key" --exclude='/*.json' site/ "$dest"
+          rsync -rtpcz --delay-updates -e "$ssh -i $HOME/.ssh/json_key" site/*.json "$dest"

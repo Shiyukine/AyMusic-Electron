@@ -12,7 +12,7 @@
     "start:mac": "cd node_modules/electron && rm -r dist && npm run postinstall && echo \"Now the application should run with 'npm start'\" && cd ../.. && electron .",
     "build:mac": "electron-builder -m",
     "build:win": "electron-builder -w --x64 --arm64",
-    "build:linux": "electron-builder -l",
+    "build:linux": "electron-builder -l --x64 --arm64",
     "sign:win": "py -m castlabs_evs.vmp sign-pkg .\\node_modules\\electron\\dist",
     "sign:mac": "python3 -m castlabs_evs.vmp sign-pkg ./node_modules/electron/dist"
   },
@@ -125,7 +125,7 @@
           "Comment": "Your music in a one platform."
         }
       },
-      "artifactName": "AyMusic-${version}.${ext}",
+      "artifactName": "AyMusic-${version}-${arch}.${ext}",
       "synopsis": "Your music in a one platform.",
       "maintainer": "Shiyukine <aketsuky@gmail.com>"
     },

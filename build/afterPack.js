@@ -18,9 +18,10 @@ exports.default = function (context) {
     }
   }
   else if (process.platform === "linux") {
-    execSync("cp ./build/updaters/" + platform + "/* ./dist/" + platform + "-unpacked/")
+    const target = context.arch === 3 /* arm64 */ ? "linux-arm64" : "linux"
+    execSync("cp ./build/updaters/linux/* ./dist/" + target + "-unpacked/")
     console.log('Creating output md5')
-    execSync('python3 ./build/md5output.py linux -B')
+    execSync('python3 ./build/md5output.py ' + target + ' -B')
     console.log('md5 complete')
   }
 }

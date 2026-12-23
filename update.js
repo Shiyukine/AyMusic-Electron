@@ -107,8 +107,8 @@ const searchUpdates = async (event) => {
     if (platform == "darwin") platform = "macos"
     if (platform == "win32") platform = "windows"
     if (platform == "linux") platform = "linux"
-    // Folder and manifest name on the update server: Windows ARM64 has its own build
-    const channel = platform == "windows" && process.arch == "arm64" ? "windows-arm64" : platform
+    // Folder and manifest name on the update server: Windows and Linux ARM64 have their own builds
+    const channel = platform != "macos" && process.arch == "arm64" ? platform + "-arm64" : platform
     let win = BrowserWindow.fromWebContents(event.sender)
     let appPath = ""
     try {

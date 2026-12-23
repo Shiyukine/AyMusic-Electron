@@ -15,8 +15,8 @@ if plat == "win":
 elif plat == "win-arm64":
     platform = "windows-arm64"
     mainPath = "./dist/" + plat + "-unpacked/"
-elif plat == "linux":
-    platform = "linux"
+elif plat == "linux" or plat == "linux-arm64":
+    platform = plat
     mainPath = "./dist/" + plat + "-unpacked/"
 else:
     platform = plat
