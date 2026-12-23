@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      REMOTE_DIR: AyMusic_Test
+      REMOTE_DIR: AyMusic
     steps:
       - name: Check that this runs on a tag
         run: |

@@ -4,6 +4,7 @@
 #
 # Repository secrets:
 #   EVS_ACCOUNT_NAME, EVS_PASSWD  castLabs account, for VMP signing (required)
+#   CSC_LINK, CSC_KEY_PASSWORD    Mac signing certificate: .p12 file in base64, and its password (required)
 #   DISCORD_CLIENT_ID             written to the packaged .env
 #   SIGNPATH_API_TOKEN            optional: without it the Windows files are not Authenticode signed
 # Repository variables, only used with SignPath:
@@ -69,14 +70,22 @@ jobs:
           python3 -m castlabs_evs.account reauth -A "$EVS_ACCOUNT_NAME" -P "$EVS_PASSWD"
       - run: npm ci
       - run: echo "DISCORD_CLIENT_ID=${{ secrets.DISCORD_CLIENT_ID }}" > .env
-      - run: npx electron-builder -m --publish never -c.extraMetadata.version="$VERSION"
-        # With an Apple Developer certificate, add to this step:
-        # env:
-        #   CSC_LINK: ${{ secrets.CSC_LINK }}
-        #   CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        #   APPLEID: ${{ secrets.APPLEID }}
-        #   APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
-        #   APPLETEAMID: ${{ secrets.APPLETEAMID }}
+      # The certificate is only given to this step, so npm install scripts never see it
+      - name: Build and sign
+        run: |
+          [ -n "$CSC_LINK" ] || { echo "::error::Add the CSC_LINK and CSC_KEY_PASSWORD repository secrets"; exit 1; }
+          npx electron-builder -m --publish never -c.extraMetadata.version="$VERSION"
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # To notarize (needs a paid Apple Developer account), also give APPLEID, APPLEIDPASS and APPLETEAMID
+      # electron-builder only warns when it cannot sign. An unsigned update would break installed apps
+      - name: Check that the app is signed
+        run: |
+          app=dist/mac-universal/aymusic.app
+          codesign --verify --deep --strict "$app"
+          codesign -dvv "$app" 2>&1 | grep -x 'Authority=Apple Root CA' > /dev/null ||
+            { echo "::error::The Mac app is not signed with an Apple certificate"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: release-mac
