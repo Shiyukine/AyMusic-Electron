@@ -1,0 +1,70 @@
+# Uploads the files of a published release to the update server.
+# Also runs by hand: Actions tab > deploy > Run workflow, and pick a release tag.
+# The files come from the build run of the same tag (GitHub keeps them 90 days).
+#
+# Secrets of the "production" environment:
+#   DEPLOY_SSH_KEY      private key of the "deploy" user
+#   DEPLOY_HOST         server address
+#   DEPLOY_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <host>
+# Repository variable, only if SSH is not on port 22:
+#   DEPLOY_PORT
+#
+# The server limits the key to the dl/ folder, so REMOTE_DIR is relative to it.
+name: deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# Never two uploads at the same time
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      REMOTE_DIR: AyMusic_Test
+    steps:
+      - name: Check that this runs on a tag
+        run: |
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "Pick a release tag in 'Use workflow from'"; exit 1; }
+      - uses: actions/checkout@v7
+      - name: Find the build of this tag
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --branch "$GITHUB_REF_NAME" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ -n "$id" ] || { echo "No successful build for $GITHUB_REF_NAME"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: in
+          run-id: ${{ steps.build.outputs.id }}
+          github-token: ${{ github.token }}
+      - run: python3 build/stage_update.py in site
+      - name: Upload
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          export RSYNC_RSH="ssh -p $DEPLOY_PORT -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes"
+          dest="deploy@$DEPLOY_HOST:$REMOTE_DIR/"
+          # Files first, manifests last: the app never sees a manifest before its files are there
+          rsync -rtpcz --delay-updates --exclude='/*.json' site/ "$dest"
+          rsync -rtpcz --delay-updates site/*.json "$dest"
