@@ -118,7 +118,7 @@ function dlFile(win, appPath, dlPathServ, platform, file) {
         try {
             console.log(dlPathServ.split("%platform%").join(platform).split("%file%").join(file))
             mkdirp(appPath + "/DownloadTemp/" + file.split("/").slice(0, -1).join("/") + "/")
-            let dl = await electronDl.download(win, dlPathServ.split("%platform%").join(platform).split("%file%").join(file), {
+            let dl = await electronDl.download(win, dlPathServ.split("%platform%").join(platform).split("%file%").join(file) + "?date=" + Date.now(), {
                 directory: appPath + "/DownloadTemp/" + file.split("/").slice(0, -1).join("/") + "/",
                 filename: file.split("/").slice(-1)[0],
                 onTotalProgress: (e) => {
@@ -146,7 +146,7 @@ function dlFileNotTemp(win, appPath, dlPathServ, platform, file) {
     return new Promise(async (resolve, reject) => {
         try {
             console.log(dlPathServ.split("%platform%").join(platform).split("%file%").join(file))
-            let dl = await electronDl.download(win, dlPathServ.split("%platform%").join(platform).split("%file%").join(file), {
+            let dl = await electronDl.download(win, dlPathServ.split("%platform%").join(platform).split("%file%").join(file) + "?date=" + Date.now(), {
                 directory: appPath + file.split("/").slice(0, -1).join("/") + "/",
                 onCompleted: (e) => {
                     resolve()
