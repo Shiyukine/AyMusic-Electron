@@ -4,6 +4,8 @@ const electronDl = require('electron-dl');
 const fs = require('fs');
 const path = require('path');
 const { resolve } = require('path');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const { addLogs } = require('./logger.js');
 const { readdir } = require('fs').promises;
 
@@ -44,6 +46,71 @@ function mkdirp(dir) {
     const dirname = path.dirname(dir)
     mkdirp(dirname);
     fs.mkdirSync(dir);
+}
+
+// Linux: runs a shell script as root, after asking for the password
+function runAsRoot(script, ...args) {
+    // ulimit: pkexec can hang with a high open files limit
+    return promisify(execFile)("bash", ["-c", 'ulimit -n 128 && exec pkexec sh -c "$@"', "bash", script, "sh", ...args])
+}
+
+// Linux: an update replaces chrome-sandbox with a copy that is not owned by root. The updater then
+// starts the app with --no-sandbox --repair-sandbox, which only runs this and quits
+async function repairSandbox(tryN = 0) {
+    try {
+        const appPath = path.dirname(app.getPath("exe"))
+        const channel = process.arch == "arm64" ? "linux-arm64" : "linux"
+        // Read the server address here: the one in configUpdate comes from the interface
+        const servUrl = (await (await net.fetch("https://raw.githubusercontent.com/Shiyukine/Shiyukine/main/serv.txt")).text()).trim()
+        const manifest = await (await net.fetch(servUrl + "/dl/AyMusic/update_" + channel + ".json?date=" + Date.now())).json()
+        // Root checks and installs its own copy, made in a folder only root can write to:
+        // the file in the app folder could be swapped after the check
+        const install = [
+            'set -e',
+            'tmp=$(mktemp -d "$1.XXXXXX")',
+            'trap \'rm -rf "$tmp"\' EXIT',
+            'cp "$1/chrome-sandbox" "$tmp/chrome-sandbox"',
+            'echo "$2  $tmp/chrome-sandbox" | sha256sum --check --status',
+            'chmod 4755 "$tmp/chrome-sandbox"',
+            'mv -fT "$tmp/chrome-sandbox" "$1/chrome-sandbox"'
+        ].join("\n")
+        await runAsRoot(install, appPath, manifest["chrome-sandbox"])
+    } catch (e) {
+        if (tryN < 3) {
+            console.warn("Error repairing sandbox:", e)
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+            await repairSandbox(tryN + 1)
+        } else {
+            console.error("Could not repair sandbox after 3 attempts:", e)
+            throw new Error("Could not repair sandbox after 3 attempts.")
+        }
+    }
+}
+
+// Linux: the install script only lets the user who installed the app write in its folder.
+// Other users get access to it with their password before anything is written.
+async function ensureWritable(appPath, files = []) {
+    const dirs = [appPath, ...files.map((file) => {
+        let dir = path.dirname(path.join(appPath, file))
+        while (!fs.existsSync(dir)) dir = path.dirname(dir)
+        return dir
+    })]
+    try {
+        dirs.forEach((dir) => fs.accessSync(dir, fs.constants.W_OK))
+        return
+    }
+    catch {
+        console.log("No write access to " + appPath + ", asking for it")
+    }
+    // Folders only: the updater can replace their files, and chrome-sandbox must not become writable.
+    // Same command as in build/afterInstall.sh, which explains -depth and -maxdepth
+    const grant = 'find "$1" -depth -maxdepth 1 -type d -execdir setfacl -P -m "u:$PKEXEC_UID:rwx,d:u:$PKEXEC_UID:rwx" {} +'
+    try {
+        await runAsRoot(grant, appPath)
+    }
+    catch (e) {
+        throw new Error("Could not get write access to " + appPath + ". " + e.stderr)
+    }
 }
 
 function dlFile(win, appPath, dlPathServ, platform, file) {
@@ -154,6 +221,7 @@ const searchUpdates = async (event) => {
         }
         if (platform == "linux") {
             appPath = path.dirname(app.getPath("exe"))
+            await ensureWritable(appPath)
             if (!fs.existsSync(appPath + "/AketsukyUpdater.sh") && configUpdate.isRelease) {
                 //require('child_process').execSync("pkexec setfacl -Rm g:aymusic:rwX /opt/aymusic/");
                 await dlFileNotTemp(win, appPath, dlPathServ, channel, "AketsukyUpdater.sh")
@@ -241,7 +309,7 @@ const searchUpdates = async (event) => {
             })
         }
         else {
-            //require('child_process').execSync("pkexec setfacl -Rm g:aymusic:rwX /opt/aymusic/");
+            if (platform == "linux") await ensureWritable(appPath, filesToUpdate)
             for (let i in filesToUpdate) {
                 let file = filesToUpdate[i]
                 mkdirp(appPath + "/DownloadTemp/")
@@ -371,3 +439,4 @@ const searchUpdates = async (event) => {
 
 module.exports.configUpdate = configUpdate;
 module.exports.searchUpdates = searchUpdates;
+module.exports.repairSandbox = repairSandbox;

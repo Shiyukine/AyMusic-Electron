@@ -20,6 +20,9 @@ exports.default = function (context) {
   else if (process.platform === "linux") {
     const target = context.arch === 3 /* arm64 */ ? "linux-arm64" : "linux"
     execSync("cp ./build/updaters/linux/* ./dist/" + target + "-unpacked/")
+    // Packaged as setuid root, so that no script has to add that bit in a folder users can write to.
+    // afterInstall.sh removes it where the app does not need chrome-sandbox
+    require('fs').chmodSync(context.appOutDir + "/chrome-sandbox", 0o4755)
     console.log('Creating output md5')
     execSync('python3 ./build/md5output.py ' + target + ' -B')
     console.log('md5 complete')

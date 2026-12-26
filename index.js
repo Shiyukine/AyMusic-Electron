@@ -5,8 +5,10 @@ var fs = require('fs');
 var { callBoundObject, codeInjecter, clientToken, overrideResponses, iframeStatus } = require("./boundobject.js")
 var { initLogs, addLogs } = require("./logger.js")
 const { shell } = require('electron/common')
-var { configUpdate } = require("./update.js");
+var { configUpdate, repairSandbox } = require("./update.js");
 const isPackaged = app.isPackaged;
+// The Linux updater starts the app like this to set up a new chrome-sandbox: no window then
+const repairingSandbox = process.platform == "linux" && process.argv.includes("--repair-sandbox")
 var { adblockList, isBadUrl } = require("./adblock.js")
 
 app.setPath('userData', app.getPath("appData") + "/AyMusic/Cache/WebCache/");
@@ -570,9 +572,13 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 app.whenReady().then(async () => {
+    if (repairingSandbox) {
+        await repairSandbox().catch(console.error)
+        return app.exit()
+    }
     await components.whenReady();
     console.log('components ready:', components.status());
     createWindow();
 });
 
-callBoundObject()
+if (!repairingSandbox) callBoundObject()
