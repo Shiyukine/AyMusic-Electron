@@ -61,7 +61,8 @@ async function repairSandbox(tryN = 0) {
         const appPath = path.dirname(app.getPath("exe"))
         const channel = process.arch == "arm64" ? "linux-arm64" : "linux"
         // Read the server address here: the one in configUpdate comes from the interface
-        const servUrl = (await (await net.fetch("https://raw.githubusercontent.com/Shiyukine/Shiyukine/main/serv.txt")).text()).trim()
+        const customServUrl = app.isPackaged ? null : process.env.CUSTOM_SERV_URL
+        const servUrl = customServUrl || (await (await net.fetch("https://raw.githubusercontent.com/Shiyukine/Shiyukine/main/serv.txt")).text()).trim()
         const manifest = await (await net.fetch(servUrl + "/dl/AyMusic/update_" + channel + ".json?date=" + Date.now())).json()
         // Root checks and installs its own copy, made in a folder only root can write to:
         // the file in the app folder could be swapped after the check

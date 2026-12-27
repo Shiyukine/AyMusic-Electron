@@ -11,8 +11,8 @@ const isPackaged = app.isPackaged;
 const repairingSandbox = process.platform == "linux" && process.argv.includes("--repair-sandbox")
 var { adblockList, isBadUrl } = require("./adblock.js")
 
-app.setPath('userData', app.getPath("appData") + "/AyMusic/Cache/WebCache/");
-app.setPath('crashDumps', app.getPath("appData") + "/AyMusic/CrashDumps/");
+app.setPath('userData', app.getPath("appData") + "/AyMusic" + (isPackaged ? "" : "-dev") + "/Cache/WebCache/");
+app.setPath('crashDumps', app.getPath("appData") + "/AyMusic" + (isPackaged ? "" : "-dev") + "/CrashDumps/");
 let currentUA = app.userAgentFallback;
 currentUA = currentUA.replace(/aymusic\/[0-9\.\s]*/, '');
 currentUA = currentUA.replace(/Electron\/[0-9\.\s]*/, '');
@@ -210,12 +210,14 @@ async function createWindow() {
         configUpdate.isRelease = isPackaged
         //for testing only
         //platform = "Android"
+        //custom env is not allowed for packaged apps
+        let jsonEnv = !isPackaged ? JSON.stringify(process.env) : "{}";
         mainWindow.webContents.executeJavaScript(`
         var intev = setInterval(async () => {
             if(!loaded) {
                 console.log('Attempt registerClient')
                 if(typeof app != 'undefined' && app) {
-                    if(await app.registerClient('` + platform + `', '` + "v" + configUpdate.versionName + "', " + configUpdate.versionCode + `, window.boundobject,` + isPackaged + `)) {
+                    if(await app.registerClient('` + platform + `', '` + "v" + configUpdate.versionName + "', " + configUpdate.versionCode + `, window.boundobject,` + isPackaged + `, ` + jsonEnv + `)) {
                         clearInterval(intev)
                     }
                 }
@@ -224,7 +226,7 @@ async function createWindow() {
                 clearInterval(intev)
             }
         }, 100)
-        app.registerClient('` + platform + `', '` + "v" + configUpdate.versionName + "', " + configUpdate.versionCode + `, window.boundobject,` + isPackaged + `)`)
+        app.registerClient('` + platform + `', '` + "v" + configUpdate.versionName + "', " + configUpdate.versionCode + `, window.boundobject,` + isPackaged + `, ` + jsonEnv + `)`)
         process.argv.forEach((val, index) => {
             if (val == "--no-sandbox") {
                 mainWindow.webContents.executeJavaScript("window.forceRestart = true")
