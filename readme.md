@@ -15,12 +15,14 @@ This repository is the Electron application for AyMusic.
 4. Clone sub-modules: `git submodule update --init --recursive`
 
 ## How to use the app (development mode)
-1. `npm start`
-2. If the app doesn't launch with `npm start`:
+1. (Optional) To use your own server instead of our public production server, create a `.env` file at the root of the project:
+   ```
+   CUSTOM_SERV_URL="https://example.com/"
+   ```
+2. `npm start`
+3. If the app doesn't launch with `npm start`:
     - On Linux with Visual Studio Code (or other Electron-based IDEs): launch the app with `npm run start:vsc`
     - On macOS: launch the app with `npm run start:mac`
-
-Note: If you want to use a custom server, you can set the environment variable `CUSTOM_SERV_URL` to your server URL before starting the app.
 
 ### Use Spotify (for Windows and macOS)
 0. **The app must be started at least once before doing this**: `npm start`
